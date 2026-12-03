@@ -1,0 +1,1 @@
+C:\231402046\tubes_pacd\mangrove_swin_window12_384\outputs\20261128_234007_ep50_bs16_lr3e-05_wd0.01_s42_leafaug

@@ -1,0 +1,92 @@
+{
+  "tta": false,
+  "fruit": {
+    "task": "fruit",
+    "tta": false,
+    "tta_views": 1,
+    "weights": "ema",
+    "best_epoch": 30,
+    "num_samples": 272,
+    "accuracy": 1.0,
+    "macro_precision": 1.0,
+    "macro_recall": 1.0,
+    "macro_f1": 1.0,
+    "roc_auc": 1.0,
+    "confusion_matrix": [
+      [
+        72,
+        0
+      ],
+      [
+        0,
+        200
+      ]
+    ]
+  },
+  "leaf": {
+    "task": "leaf",
+    "tta": false,
+    "tta_views": 1,
+    "weights": "ema",
+    "best_epoch": 17,
+    "num_samples": 124,
+    "accuracy": 1.0,
+    "macro_precision": 1.0,
+    "macro_recall": 1.0,
+    "macro_f1": 1.0,
+    "roc_auc": 1.0,
+    "confusion_matrix": [
+      [
+        31,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        31,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        31,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        31
+      ]
+    ]
+  },
+  "ripeness": {
+    "task": "ripeness",
+    "tta": false,
+    "tta_views": 1,
+    "weights": "ema",
+    "best_epoch": 29,
+    "num_samples": 320,
+    "accuracy": 0.996875,
+    "macro_precision": 0.9968944099378882,
+    "macro_recall": 0.996875,
+    "macro_f1": 0.9968749694821238,
+    "roc_auc": 0.9994140625000001,
+    "confusion_matrix": [
+      [
+        159,
+        1
+      ],
+      [
+        0,
+        160
+      ]
+    ]
+  },
+  "overall": {
+    "mean_accuracy": 0.9989583333333334,
+    "mean_macro_f1": 0.998958323160708
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "project_root": "C:\\231402046\\tubes_pacd\\mangrove_mtl",
+  "data_root": "C:\\231402046\\tubes_pacd\\data_tubes",
+  "output_dir": "C:\\231402046\\tubes_pacd\\mangrove_mtl\\outputs\\20261126_212905_ep24_bs32_lr0.0001_wd0.01_s42",
+  "checkpoint_path": "C:\\231402046\\tubes_pacd\\mangrove_mtl\\outputs\\20261126_212905_ep24_bs32_lr0.0001_wd0.01_s42\\best_model.pth",
+  "history_path": "C:\\231402046\\tubes_pacd\\mangrove_mtl\\outputs\\20261126_212905_ep24_bs32_lr0.0001_wd0.01_s42\\training_history.json",
+  "fruit_dir_name": "data_buah_mangrove",
+  "leaf_dir_name": "data_daun_mangrove",
+  "ripeness_dir_name": "dataset_kematangan_mangrove",
+  "task_names": [
+    "fruit",
+    "leaf",
+    "ripeness"
+  ],
+  "task_classes": {
+    "0": [
+      "Mucronata",
+      "Stylosa"
+    ],
+    "1": [
+      "Bruguiera gymnorhiza",
+      "Lumnitzera racemosa",
+      "Rhizopora apiculata",
+      "Rhizopora mucronata"
+    ],
+    "2": [
+      "1 Mentah",
+      "2 Setengah Matang"
+    ]
+  },
+  "val_ratio_from_train": 0.15,
+  "leaf_train_ratio": 0.7,
+  "leaf_val_ratio": 0.15,
+  "leaf_test_ratio": 0.15,
+  "image_size": 224,
+  "imagenet_mean": [
+    0.485,
+    0.456,
+    0.406
+  ],
+  "imagenet_std": [
+    0.229,
+    0.224,
+    0.225
+  ],
+  "gamma_target_luma": 0.5,
+  "gamma_min": 0.75,
+  "gamma_max": 1.35,
+  "backbone_name": "swin_tiny_patch4_window7_224",
+  "pretrained": true,
+  "dropout_rate": 0.3,
+  "seed": 42,
+  "batch_size": 32,
+  "num_epochs": 24,
+  "lr": 0.0001,
+  "weight_decay": 0.01,
+  "scheduler_t0": 12,
+  "scheduler_t_mult": 1,
+  "grad_clip_max_norm": 1.0,
+  "early_stopping_patience": 8,
+  "num_workers": 4,
+  "pin_memory": true,
+  "use_amp": true,
+  "scheduler_name": "CosineAnnealingWarmRestarts",
+  "exp_name": null
+}

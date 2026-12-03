@@ -1,0 +1,26 @@
+{
+  "fruit": {
+    "num_samples": 272,
+    "accuracy": 0.9963235294117647,
+    "macro_precision": 0.9931506849315068,
+    "macro_recall": 0.9975,
+    "macro_f1": 0.9952985913058507
+  },
+  "leaf": {
+    "num_samples": 124,
+    "accuracy": 0.9758064516129032,
+    "macro_precision": 0.9765625,
+    "macro_recall": 0.9758064516129032,
+    "macro_f1": 0.9757936507936509
+  },
+  "ripeness": {
+    "num_samples": 320,
+    "accuracy": 0.971875,
+    "macro_precision": 0.9733727810650887,
+    "macro_recall": 0.971875,
+    "macro_f1": 0.9718527350736422
+  },
+  "overall": {
+    "mean_macro_f1": 0.9809816590577146
+  }
+}

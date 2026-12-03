@@ -1,0 +1,23 @@
+{
+  "task": "fruit",
+  "tta": false,
+  "tta_views": 1,
+  "weights": "ema",
+  "best_epoch": 30,
+  "num_samples": 272,
+  "accuracy": 1.0,
+  "macro_precision": 1.0,
+  "macro_recall": 1.0,
+  "macro_f1": 1.0,
+  "roc_auc": 1.0,
+  "confusion_matrix": [
+    [
+      72,
+      0
+    ],
+    [
+      0,
+      200
+    ]
+  ]
+}

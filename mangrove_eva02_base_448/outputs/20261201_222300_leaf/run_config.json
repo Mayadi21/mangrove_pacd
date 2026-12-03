@@ -1,0 +1,79 @@
+{
+  "project_root": "C:\\231402046\\tubes_pacd\\mangrove_eva02_base_448",
+  "data_root": "C:\\231402046\\tubes_pacd\\data_tubes",
+  "output_dir": "C:\\231402046\\tubes_pacd\\mangrove_eva02_base_448\\outputs",
+  "task_dir_names": {
+    "fruit": "data_buah_mangrove",
+    "leaf": "data_daun_mangrove",
+    "ripeness": "dataset_kematangan_mangrove"
+  },
+  "task_names": [
+    "fruit",
+    "leaf",
+    "ripeness"
+  ],
+  "task_classes": {
+    "fruit": [
+      "Mucronata",
+      "Stylosa"
+    ],
+    "leaf": [
+      "Bruguiera gymnorhiza",
+      "Lumnitzera racemosa",
+      "Rhizopora apiculata",
+      "Rhizopora mucronata"
+    ],
+    "ripeness": [
+      "1 Mentah",
+      "2 Setengah Matang"
+    ]
+  },
+  "val_ratio_from_train": 0.15,
+  "leaf_train_ratio": 0.7,
+  "leaf_val_ratio": 0.15,
+  "leaf_test_ratio": 0.15,
+  "image_size": 448,
+  "mask_size": 32,
+  "norm_mean": [
+    0.48145466,
+    0.4578275,
+    0.40821073
+  ],
+  "norm_std": [
+    0.26862954,
+    0.26130258,
+    0.27577711
+  ],
+  "roi_zoom_prob": 0.4,
+  "roi_zoom_scale_range": [
+    1.25,
+    1.6
+  ],
+  "backbone_name": "eva02_base_patch14_448.mim_in22k_ft_in22k_in1k",
+  "pretrained": true,
+  "dropout_rate": 0.3,
+  "label_smoothing": 0.05,
+  "focal_gamma": 2.0,
+  "aux_spatial_weight": 0.25,
+  "seed": 42,
+  "batch_size": 8,
+  "grad_accum_steps": 2,
+  "num_epochs": 30,
+  "backbone_lr": 1.5e-05,
+  "head_lr": 0.00015,
+  "weight_decay": 0.01,
+  "warmup_epochs": 2,
+  "warmup_start_factor": 0.1,
+  "eta_min": 1e-06,
+  "grad_clip_max_norm": 1.0,
+  "ema_decay": 0.995,
+  "early_stopping_patience": 8,
+  "num_workers": 4,
+  "pin_memory": true,
+  "use_amp": true,
+  "task_name": "leaf",
+  "num_classes": 4,
+  "run_dir": "C:\\231402046\\tubes_pacd\\mangrove_eva02_base_448\\outputs\\20261201_222300_leaf",
+  "effective_batch_size": 16,
+  "scheduler_name": "SequentialLR(LinearLR_Warmup + CosineAnnealingLR)"
+}
