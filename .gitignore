@@ -2,6 +2,7 @@ best_model.pt
 best_model.pth
 
 .venv/
+venv/
 
 .agents/
 temp/
