@@ -2,3 +2,7 @@ best_model.pt
 best_model.pth
 
 .venv/
+
+.agents/
+temp/
+skills-lock.json
