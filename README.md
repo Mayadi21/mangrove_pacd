@@ -6,7 +6,7 @@ Proyek ini merupakan **proyek akhir dari mata kuliah Pemrosesan dan Analisis Cit
 
 ---
 
-## 🎯 Tujuan Proyek
+## Tujuan Proyek
 
 1. **Klasifikasi Multi-Domain Citra Mangrove:** Membangun sistem pengenalan citra otomatis untuk menyelesaikan **3 tugas klasifikasi** sekaligus pada objek mangrove:
    - **Spesies Buah Mangrove** (`fruit`)
@@ -18,7 +18,7 @@ Proyek ini merupakan **proyek akhir dari mata kuliah Pemrosesan dan Analisis Cit
 
 ---
 
-## 📊 Dataset & Pembagian Tugas
+## Dataset & Pembagian Tugas
 
 Dataset disimpan di dalam folder [`data_tubes/`](data_tubes/) dengan rincian sebagai berikut (menggunakan `seed=42`, *stratified split*, 0% *data leakage*):
 
@@ -30,7 +30,7 @@ Dataset disimpan di dalam folder [`data_tubes/`](data_tubes/) dengan rincian seb
 
 ---
 
-## 📁 Struktur Direktori
+## Struktur Direktori
 
 ```text
 mangrove_pacd/
@@ -69,7 +69,7 @@ mangrove_pacd/
 
 ---
 
-## 🧠 Ringkasan Arsitektur & Perbandingan Hasil
+## Ringkasan Arsitektur & Perbandingan Hasil
 
 Ketiga sub-proyek menggunakan **Strip Pooling Module (SPM)** untuk menangkap struktur buah mangrove yang memanjang serta tekstur halus daun, namun memiliki perbedaan paradigma, resolusi, pra-pemrosesan, dan strategi optimasi:
 
@@ -93,7 +93,7 @@ Ketiga sub-proyek menggunakan **Strip Pooling Module (SPM)** untuk menangkap str
 
 ---
 
-## ⚙️ Instalasi & Prasyarat
+## Instalasi & Prasyarat
 
 - **Python** 3.10+ (disarankan menggunakan *virtual environment* seperti `venv` atau `conda`)
 - **GPU NVIDIA dengan dukungan CUDA** sangat disarankan untuk training (terutama Swin-Base 384 dan EVA02-Base 448).
@@ -113,13 +113,13 @@ Ketiga sub-proyek menggunakan **Strip Pooling Module (SPM)** untuk menangkap str
    ```
    > **Catatan PyTorch CUDA:** Jika ingin menggunakan GPU, pastikan menginstal `torch` dan `torchvision` versi CUDA yang sesuai dengan driver GPU Anda dari [pytorch.org](https://pytorch.org/get-started/locally/).
 
-> **Penting mengenai `--data-root`:** Nilai default `data_root` di `config.py` mengarah ke path lokal asli (`C:\231402046\tubes_pacd\data_tubes`). Saat menjalankan skrip dari dalam salah satu folder model di repositori ini, **selalu sertakan argumen `--data-root ../data_tubes`** (atau ubah nilai `data_root` di `config.py` sesuai lokasi folder `data_tubes` di komputer Anda).
+> **Penting mengenai `data_root`:** Pada file `config.py` di masing-masing folder model, nilai default `data_root` saat ini mengarah ke `C:\231402046\tubes_pacd\data_tubes`. Sebelum menjalankan training atau evaluasi, **ubah nilai `data_root` di `config.py` sesuai lokasi folder `data_tubes` di PC Anda masing-masing**, atau berikan path dataset secara langsung melalui argumen `--data-root <path_ke_data_tubes>` (misalnya `--data-root ../data_tubes`).
 
 ---
 
-## 🚀 Cara Menjalankan Training dan Evaluasi
+## Cara Menjalankan Training dan Evaluasi
 
-Masuk terlebih dahulu ke direktori varian model yang ingin dijalankan, lalu jalankan `train.py` untuk melatih model dan `evaluate.py` untuk menguji model pada *test set*.
+Masuk terlebih dahulu ke direktori varian model yang ingin dijalankan, lalu jalankan `train.py` untuk melatih model dan `evaluate.py` untuk menguji model pada *test set*. Jika `data_root` pada `config.py` sudah disesuaikan dengan lokasi dataset di PC Anda, cukup jalankan perintah default `python train.py` dan `python evaluate.py`.
 
 > **Catatan Checkpoint:** File bobot model (`best_model.pth`) diabaikan oleh `.gitignore`. Sebelum menjalankan `evaluate.py` pada salinan repositori baru, jalankan `train.py` terlebih dahulu atau arahkan `--checkpoint` ke file `.pth` yang sudah tersedia.
 
@@ -128,14 +128,12 @@ Masuk terlebih dahulu ke direktori varian model yang ingin dijalankan, lalu jala
 ```bash
 cd mangrove_swin_tiny_patch4_window7_224
 
-# Training default (50 epoch, batch size 32, lr 5e-5)
-python train.py --data-root ../data_tubes
+# Perintah default (setelah data_root di config.py disesuaikan dengan path PC Anda)
+python train.py
+python evaluate.py
 
-# Training dengan nama eksperimen & parameter kustom
+# Contoh dengan parameter kustom (mengatur --data-root secara langsung, nama eksperimen, dll.)
 python train.py --data-root ../data_tubes --exp-name percobaan_1 --epochs 30 --batch-size 16 --lr 5e-5
-
-# Evaluasi otomatis menggunakan run training terbaru
-python evaluate.py --data-root ../data_tubes
 
 # Evaluasi run tertentu dengan 4-View Test-Time Augmentation (TTA)
 python evaluate.py --data-root ../data_tubes --output-dir outputs/<nama_folder_run> --tta
@@ -146,14 +144,12 @@ python evaluate.py --data-root ../data_tubes --output-dir outputs/<nama_folder_r
 ```bash
 cd mangrove_swin_base_patch4_window12_384
 
-# Training default (50 epoch, batch size 16, lr 3e-5, dengan leak-free leaf augmented)
-python train.py --data-root ../data_tubes
+# Perintah default (50 epoch, batch size 16, lr 3e-5)
+python train.py
+python evaluate.py
 
 # Training hanya dengan citra daun original (menonaktifkan folder augmented/ pada daun)
 python train.py --data-root ../data_tubes --no-leaf-augmented
-
-# Evaluasi otomatis run terbaru
-python evaluate.py --data-root ../data_tubes
 
 # Evaluasi dengan 4-View TTA dan checkpoint eksplisit
 python evaluate.py --data-root ../data_tubes --checkpoint outputs/<nama_folder_run>/best_model.pth --tta
@@ -164,14 +160,12 @@ python evaluate.py --data-root ../data_tubes --checkpoint outputs/<nama_folder_r
 ```bash
 cd mangrove_eva02_base_448
 
-# Training semua task secara berurutan (fruit -> leaf -> ripeness)
-python train.py --task all --data-root ../data_tubes
+# Perintah default (melatih & mengevaluasi ketiga task secara berurutan: fruit -> leaf -> ripeness)
+python train.py
+python evaluate.py
 
 # Training satu task spesifik saja (contoh: ripeness)
 python train.py --task ripeness --data-root ../data_tubes --epochs 30 --batch-size 8 --grad-accum 2
-
-# Evaluasi semua task sekaligus (menggunakan bobot EMA terbaik & menghasilkan combined_test_metrics.json)
-python evaluate.py --task all --data-root ../data_tubes
 
 # Evaluasi satu task dengan Task-Specific TTA (2-View untuk fruit/leaf, 4-View untuk ripeness)
 python evaluate.py --task ripeness --data-root ../data_tubes --output-dir outputs/<nama_folder_run> --tta
@@ -196,7 +190,7 @@ Setelah menjalankan `evaluate.py`, file tambahan berikut akan disimpan di folder
 
 ---
 
-## 🛠️ Daftar Lengkap Parameter Command-Line (CLI)
+## Daftar Lengkap Parameter Command-Line (CLI)
 
 ### A. Swin-Tiny 224 (`mangrove_swin_tiny_patch4_window7_224`)
 
@@ -306,6 +300,6 @@ Setelah menjalankan `evaluate.py`, file tambahan berikut akan disimpan di folder
 
 ---
 
-## 📝 Lisensi & Kredit
+## Lisensi & Kredit
 
 Dikembangkan sebagai **Proyek Akhir Mata Kuliah Pemrosesan dan Analisis Citra Digital (PACD)** menggunakan ekosistem PyTorch, `timm`, OpenCV, dan Scikit-Learn.
