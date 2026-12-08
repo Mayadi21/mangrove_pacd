@@ -1,4 +1,4 @@
-"""Homoscedastic Uncertainty Weighting Multi-Task Loss."""
+"""Fungsi Multi-Task Loss dengan pembobotan Homoscedastic Uncertainty."""
 
 from __future__ import annotations
 
@@ -10,16 +10,10 @@ import torch.nn.functional as F
 
 
 class HomoscedasticMultiTaskLoss(nn.Module):
-    """Multi-Task Loss with learnable Homoscedastic Uncertainty Weighting.
+    """Multi-Task Loss dengan 4 parameter log-variance s_i = log(sigma_i^2) yang dipelajari.
 
-    Learns 4 log-variance parameters s_i = log(sigma_i^2):
-        - s_0: Task 0 (Fruit Species classification, CrossEntropyLoss)
-        - s_1: Task 1 (Leaf Type classification, CrossEntropyLoss)
-        - s_2: Task 2 (Ripeness Level classification, CrossEntropyLoss)
-        - s_3: Auxiliary Spatial Mask Supervision (BCEWithLogitsLoss)
-
-    For each active loss term in the batch:
-        weighted_i = 0.5 * exp(-s_i) * L_i + 0.5 * s_i
+    Komponen: s_0 (fruit CE), s_1 (leaf CE), s_2 (ripeness CE), dan s_3 (spatial BCE).
+    Tiap komponen aktif dalam batch dibobot dengan: 0.5 * exp(-s_i) * L_i + 0.5 * s_i.
     """
 
     TASK_KEYS = ("fruit", "leaf", "ripeness")
@@ -43,7 +37,7 @@ class HomoscedasticMultiTaskLoss(nn.Module):
         total_loss = torch.zeros((), dtype=torch.float32, device=device)
         details: Dict[str, float] = {}
 
-        # 3 Classification Tasks (batch-masked by task_id)
+        # 3 task klasifikasi (di-mask per batch sesuai task_id agar tidak saling campur)
         for tid, key in enumerate(self.TASK_KEYS):
             sel = task_ids == tid
             if sel.any():
@@ -58,11 +52,11 @@ class HomoscedasticMultiTaskLoss(nn.Module):
             else:
                 details[f"loss_{key}"] = 0.0
 
-        # Auxiliary Spatial Supervision Loss (only where has_mask == True)
+        # Loss supervisi spasial (hanya dihitung untuk sampel dengan has_mask == True)
         if has_mask.any():
             spatial_logits = outputs["spatial_mask"][has_mask].float()  # (B_m, 1, 12, 12) for 384x384
             gt_masks = masks[has_mask].float()                          # (B_m, 1, H_img, W_img)
-            # Dynamically resize GT mask to match spatial_logits spatial shape (e.g. 12x12)
+            # Resize mask target secara dinamis mengikuti grid logit spasial (mis. 12x12)
             gt_downsampled = F.interpolate(
                 gt_masks,
                 size=spatial_logits.shape[-2:],

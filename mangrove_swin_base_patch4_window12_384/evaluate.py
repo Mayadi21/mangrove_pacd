@@ -1,4 +1,4 @@
-"""Evaluation & visualization script for Mangrove Multi-Task Learning (Swin-Base 384)."""
+"""Skrip evaluasi dan visualisasi model Swin-Base 384 MTL Mangrove pada test set."""
 
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ from src.transforms import MangroveTaskTransform, denormalize_image
 
 
 def build_4view_tta(images: torch.Tensor, crop_margin: float = 0.04) -> List[torch.Tensor]:
-    """Generate 4 TTA views: original, hflip, 92% center-crop resized, and its hflip."""
+    """Bentuk 4 tampilan TTA: asli, horizontal flip, 92% center-crop, dan flip-nya."""
     _, _, h, w = images.shape
     dy = int(round(h * crop_margin))
     dx = int(round(w * crop_margin))
@@ -65,7 +65,7 @@ def evaluate_single_task(
     use_amp: bool = True,
     max_vis_samples: int = 4,
 ) -> Tuple[List[int], List[int], List[Dict[str, object]]]:
-    """Run inference on a single task's test DataLoader (optionally with 4-View TTA)."""
+    """Jalankan inferensi pada test set satu task (mendukung opsi 4-View TTA)."""
     model.eval()
     amp_enabled = use_amp and device.type == "cuda"
     y_true: List[int] = []
@@ -97,7 +97,7 @@ def evaluate_single_task(
                 outputs = model(images_dev)
             logits = outputs[task_name].float()
             probs = F.softmax(logits, dim=1)
-            # Auxiliary spatial attention map: sigmoid(logits) -> (B, H_feat, W_feat), e.g. (B, 12, 12)
+            # Peta atensi spasial dari Auxiliary Spatial Head: (B, 12, 12) pada 384x384
             spatial_maps = torch.sigmoid(outputs["spatial_mask"].float()).squeeze(1).cpu().numpy()
 
         confs, preds = probs.max(dim=1)
@@ -120,7 +120,7 @@ def evaluate_single_task(
                 }
             )
 
-    # Select diverse samples across classes for visualization
+    # Ambil beberapa sampel merata untuk visualisasi overlay atensi spasial
     selected: List[Dict[str, object]] = []
     if vis_pool:
         indices = np.linspace(0, len(vis_pool) - 1, num=min(max_vis_samples, len(vis_pool)), dtype=int)
@@ -130,7 +130,7 @@ def evaluate_single_task(
 
 
 def plot_training_curves(history_path: Path, save_path: Path) -> None:
-    """Plot Training vs Validation Loss and Macro-F1 curves."""
+    """Plot grafik Train vs Val Loss, Mean Macro-F1, dan Val Macro-F1 tiap task."""
     if not history_path.is_file():
         print(f"[Warn] Training history not found at {history_path}; skipping training curves plot.")
         return
@@ -145,7 +145,7 @@ def plot_training_curves(history_path: Path, save_path: Path) -> None:
     sns.set_theme(style="whitegrid", context="notebook")
     fig, axes = plt.subplots(1, 3, figsize=(18, 5))
 
-    # 1. Total Loss
+    # Panel 1: Total Homoscedastic Loss
     axes[0].plot(epochs, hist["train_loss"], label="Train Loss", marker="o", markersize=3, linewidth=2)
     axes[0].plot(epochs, hist["val_loss"], label="Val Loss", marker="s", markersize=3, linewidth=2)
     axes[0].set_title("Multi-Task Homoscedastic Loss")
@@ -153,7 +153,7 @@ def plot_training_curves(history_path: Path, save_path: Path) -> None:
     axes[0].set_ylabel("Loss")
     axes[0].legend()
 
-    # 2. Mean Macro-F1
+    # Panel 2: Rata-rata Macro-F1 ketiga task
     axes[1].plot(epochs, hist["train_mean_f1"], label="Train Mean Macro-F1", marker="o", markersize=3, linewidth=2)
     axes[1].plot(epochs, hist["val_mean_f1"], label="Val Mean Macro-F1", marker="s", markersize=3, linewidth=2)
     axes[1].set_title("Average Macro-F1 (3 Tasks)")
@@ -162,7 +162,7 @@ def plot_training_curves(history_path: Path, save_path: Path) -> None:
     axes[1].set_ylim(0.0, 1.05)
     axes[1].legend()
 
-    # 3. Per-Task Val Macro-F1
+    # Panel 3: Val Macro-F1 per task
     for tname, label in (("fruit", "Fruit"), ("leaf", "Leaf"), ("ripeness", "Ripeness")):
         key = f"val_f1_{tname}"
         if key in hist:
@@ -187,7 +187,7 @@ def plot_confusion_matrix(
     title: str,
     save_path: Path,
 ) -> None:
-    """Plot and save a Seaborn confusion matrix with counts and row-normalized percentages."""
+    """Simpan heatmap confusion matrix berisi jumlah sampel dan persentase per baris."""
     labels_idx = list(range(len(class_names)))
     cm = confusion_matrix(y_true, y_pred, labels=labels_idx)
     cm_sum = cm.sum(axis=1, keepdims=True)
@@ -229,7 +229,7 @@ def overlay_spatial_attention(
     attn_map: np.ndarray,
     alpha: float = 0.45,
 ) -> np.ndarray:
-    """Upsample spatial attention map (e.g. 12x12) to image size (384x384) and blend with JET heatmap."""
+    """Perbesar peta atensi 12x12 ke ukuran citra (384x384) lalu gabungkan dengan heatmap JET."""
     h, w = image_rgb.shape[:2]
     attn_up = cv2.resize(attn_map.astype(np.float32), (w, h), interpolation=cv2.INTER_CUBIC)
     a_min, a_max = float(attn_up.min()), float(attn_up.max())
@@ -251,7 +251,7 @@ def plot_spatial_attention_grid(
     cfg: Config,
     save_path: Path,
 ) -> None:
-    """Save a 3-row visual grid showing test predictions overlaid with Auxiliary Spatial Head maps."""
+    """Simpan grid visual 3 baris (Fruit, Leaf, Ripeness) dengan overlay atensi spasial."""
     n_cols = max((len(v) for v in vis_by_task.values()), default=0)
     if n_cols == 0:
         return
@@ -347,7 +347,7 @@ def main() -> None:
     args = parse_args()
     defaults = Config()
 
-    # Resolve run directory automatically if not explicitly provided
+    # Tentukan folder run yang dievaluasi (otomatis pilih run terbaru jika tidak diisi)
     if args.output_dir is not None:
         run_dir = args.output_dir
     elif args.checkpoint is not None:
@@ -374,7 +374,7 @@ def main() -> None:
             f"Checkpoint not found: {checkpoint_path}. Please run `python train.py` first."
         )
 
-    # 1. Load model checkpoint and inherit training config (seed, backbone, dropout, image_size)
+    # 1. Muat checkpoint dan warisi konfigurasi penting (seed, backbone, dropout, image_size)
     ckpt = torch.load(checkpoint_path, map_location=device, weights_only=False)
     ckpt_cfg = ckpt.get("config", {}) or {}
     resolved_seed = args.seed if args.seed is not None else int(ckpt_cfg.get("seed", defaults.seed))
@@ -390,7 +390,7 @@ def main() -> None:
         batch_size=args.batch_size,
         num_workers=args.num_workers,
         seed=resolved_seed,
-        pretrained=False,  # Weights come from saved checkpoint
+        pretrained=False,  # Bobot dimuat dari checkpoint, tidak perlu unduh pretrained
     )
     cfg.output_dir = run_dir
     cfg.checkpoint_path = checkpoint_path
@@ -417,11 +417,11 @@ def main() -> None:
         f"(Val Mean Macro-F1: {ckpt.get('best_mean_f1', 0.0):.4f})"
     )
 
-    # 2. Rebuild exact deterministic test sets per task
+    # 2. Bangun ulang split test yang persis sama secara deterministik (seed sama)
     _, _, test_by_task = build_dataset_splits(cfg)
     eval_transform = MangroveTaskTransform(cfg, is_train=False)
 
-    # 3. Evaluate each task separately & save confusion matrices
+    # 3. Evaluasi tiap task secara terpisah lalu simpan metrik & confusion matrix
     results_summary: Dict[str, object] = {"tta": bool(args.tta)}
     vis_by_task: Dict[int, List[Dict[str, object]]] = {}
     macro_f1_scores: List[float] = []
@@ -512,7 +512,7 @@ def main() -> None:
         json.dump(results_summary, fh, indent=2)
     print(f"Saved test metrics -> {metrics_path}")
 
-    # 4. Plot Training Curves & Spatial Attention Visualizations
+    # 4. Buat grafik kurva training dan visualisasi overlay atensi spasial
     plot_training_curves(cfg.history_path, cfg.output_dir / "training_curves.png")
     plot_spatial_attention_grid(vis_by_task, cfg, cfg.output_dir / "spatial_attention_samples.png")
 

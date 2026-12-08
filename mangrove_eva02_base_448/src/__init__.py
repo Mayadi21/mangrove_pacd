@@ -1,1 +1,1 @@
-"""EVA02-Base-448 Single-Task Mangrove Classification package."""
+"""Paket modul inti klasifikasi mangrove Single-Task EVA02-Base-448."""

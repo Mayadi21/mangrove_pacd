@@ -1,4 +1,4 @@
-"""Training script for Mangrove Multi-Task Learning (Swin-Tiny + SPM + Aux Spatial)."""
+"""Skrip training Multi-Task Learning Mangrove (Swin-Tiny 224 + SPM + Aux Spatial)."""
 
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ def compute_task_metrics(
     y_pred_by_task: Dict[int, List[int]],
     task_names: Tuple[str, str, str],
 ) -> Dict[str, float]:
-    """Compute Accuracy and Macro-F1 per task plus Mean Macro-F1 across all tasks."""
+    """Hitung Accuracy dan Macro-F1 per task beserta rata-rata Mean Macro-F1."""
     metrics: Dict[str, float] = {}
     f1_list: List[float] = []
 
@@ -65,7 +65,7 @@ def run_epoch(
     grad_clip_max_norm: float = 1.0,
     desc: str = "Train",
 ) -> Dict[str, float]:
-    """Execute one training or validation epoch and return aggregated metrics."""
+    """Jalankan satu epoch train atau validasi (train aktif jika optimizer != None)."""
     is_train = optimizer is not None
     model.train(is_train)
     criterion.train(is_train)
@@ -110,7 +110,7 @@ def run_epoch(
                 scaler.step(optimizer)
                 scaler.update()
 
-            # Track losses
+            # Catat loss dan prediksi per task berdasarkan mask task_id dalam batch
             loss_accum["total_loss"] += details["total_loss"]
             loss_counts["total_loss"] += 1
             for tid, tname in enumerate(task_names):
@@ -136,7 +136,7 @@ def run_epoch(
         cnt = loss_counts[k]
         epoch_metrics[k] = total_val / cnt if cnt > 0 else 0.0
 
-    # Record current learned log-variances
+    # Simpan nilai log-variance (s_i) terbaru dari Homoscedastic Loss
     with torch.no_grad():
         lv = criterion.log_vars.detach().cpu().tolist()
     for idx, name in enumerate(("fruit", "leaf", "ripeness", "spatial")):
@@ -199,7 +199,7 @@ def main() -> None:
     cfg.history_path = cfg.output_dir / "training_history.json"
     cfg.output_dir.mkdir(parents=True, exist_ok=True)
 
-    # Record latest run pointer inside base outputs/ so evaluate.py auto-discovers it
+    # Simpan pointer run terakhir agar evaluate.py otomatis menemukan checkpoint terbaru
     base_output_dir.mkdir(parents=True, exist_ok=True)
     if args.output_dir is None:
         (base_output_dir / "latest_run.txt").write_text(str(run_dir.resolve()), encoding="utf-8")
@@ -209,7 +209,7 @@ def main() -> None:
     print(f"Run output directory: {cfg.output_dir}")
     print(f"Using device: {device}" + (f" ({torch.cuda.get_device_name(0)})" if device.type == "cuda" else ""))
 
-    # 1. Build stratified datasets and balanced multi-task DataLoader
+    # 1. Susun split dataset stratified dan DataLoader seimbang antar-task & kelas
     train_samples, val_samples, test_by_task = build_dataset_splits(cfg)
     print(summarize_splits(cfg, train_samples, val_samples, test_by_task))
 
@@ -240,7 +240,7 @@ def main() -> None:
         drop_last=False,
     )
 
-    # 2. Initialize Model, Homoscedastic Loss, Optimizer (RAdam), Scheduler
+    # 2. Inisialisasi model, Homoscedastic Loss, optimizer RAdam, dan scheduler warm restarts
     model = SwinMangroveMTL(
         backbone_name=cfg.backbone_name,
         pretrained=cfg.pretrained,
@@ -280,7 +280,7 @@ def main() -> None:
     # )
     scaler = torch.amp.GradScaler(device.type, enabled=(cfg.use_amp and device.type == "cuda"))
 
-    # 3. Training Loop with Early Stopping on Validation Mean Macro-F1
+    # 3. Loop training dengan Early Stopping berbasis Val Mean Macro-F1
     history: Dict[str, List[float]] = {
         "epoch": [],
         "lr": [],
@@ -350,7 +350,7 @@ def main() -> None:
         scheduler.step(epoch)
         elapsed = time.time() - t0
 
-        # Record history
+        # Catat riwayat metrik ke training_history.json tiap epoch
         history["epoch"].append(epoch)
         history["lr"].append(float(current_lr))
         history["train_loss"].append(train_metrics["total_loss"])
@@ -368,7 +368,7 @@ def main() -> None:
         with open(cfg.history_path, "w", encoding="utf-8") as fh:
             json.dump(history, fh, indent=2)
 
-        # Print concise per-epoch summary
+        # Tampilkan ringkasan metrik train, val, dan bobot uncertainty (s_i)
         print(
             f"\nEpoch {epoch:02d}/{cfg.num_epochs} ({elapsed:.1f}s) | LR: {current_lr:.2e}\n"
             f"  Train | Loss: {train_metrics['total_loss']:.4f} (Spat: {train_metrics['loss_spatial']:.4f}) | "
@@ -387,7 +387,7 @@ def main() -> None:
             f"spatial={val_metrics['log_var_spatial']:.3f}"
         )
 
-        # Checkpointing based on average Macro-F1 across all 3 tasks
+        # Simpan checkpoint terbaik jika Val Mean Macro-F1 meningkat
         val_mean_f1 = val_metrics["mean_macro_f1"]
         if val_mean_f1 > best_mean_f1:
             best_mean_f1 = val_mean_f1

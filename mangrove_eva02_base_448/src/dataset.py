@@ -1,4 +1,4 @@
-"""Task-specific dataset parsing, preprocessing, and augmentations for EVA02-Base-448."""
+"""Parsing dataset, preprocessing, dan augmentasi per task untuk EVA02-Base-448."""
 
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ def _is_image_file(path: Path) -> bool:
 
 
 def _list_direct_images(directory: Path) -> List[Path]:
-    """List image files directly inside `directory` (non-recursive)."""
+    """Mengambil daftar file gambar langsung di dalam folder (tidak rekursif)."""
     if not directory.is_dir():
         raise FileNotFoundError(f"Expected class directory not found: {directory}")
     return [p for p in sorted(directory.iterdir()) if _is_image_file(p)]
@@ -44,7 +44,7 @@ def _list_direct_images(directory: Path) -> List[Path]:
 def parse_voc_xml(
     xml_path: Path, img_h: int, img_w: int
 ) -> Tuple[np.ndarray, List[Tuple[int, int, int, int]], bool]:
-    """Parse Pascal VOC XML into a binary foreground mask (H, W) and list of pixel bboxes."""
+    """Mengonversi anotasi XML Pascal VOC menjadi mask biner (H, W) dan daftar bbox piksel."""
     mask = np.zeros((img_h, img_w), dtype=np.float32)
     bboxes: List[Tuple[int, int, int, int]] = []
     if not xml_path.is_file():
@@ -95,11 +95,11 @@ def parse_voc_xml(
 
 
 # ---------------------------------------------------------------------------
-# Image & Mask Geometric / Photometric Helpers
+# Helper Transformasi Geometri & Fotometri Citra + Mask
 # ---------------------------------------------------------------------------
 
 def compute_median_edge_color(image_rgb: np.ndarray, border_px: int = 4) -> Tuple[int, int, int]:
-    """Compute median RGB color from the 4 outer border strips of an image."""
+    """Menghitung warna RGB median dari 4 strip tepi terluar citra untuk padding daun."""
     h, w = image_rgb.shape[:2]
     b_h = max(1, min(border_px, h // 4 if h >= 4 else 1))
     b_w = max(1, min(border_px, w // 4 if w >= 4 else 1))
@@ -119,7 +119,7 @@ def letterbox_resize(
     pad_color: Tuple[int, int, int] = (0, 0, 0),
     mask: Optional[np.ndarray] = None,
 ) -> Tuple[np.ndarray, Optional[np.ndarray]]:
-    """Aspect-ratio preserving resize + constant-color letterbox padding to square."""
+    """Resize menjaga rasio aspek lalu menambahkan padding letterbox hingga ukuran persegi."""
     h, w = image_rgb.shape[:2]
     if h == 0 or w == 0:
         raise ValueError(f"Invalid image shape: {(h, w)}")
@@ -170,7 +170,7 @@ def apply_bbox_roi_zoom(
     bboxes: List[Tuple[int, int, int, int]],
     scale_range: Tuple[float, float] = (1.25, 1.60),
 ) -> Tuple[np.ndarray, np.ndarray]:
-    """Crop an expanded ROI around the union XML bounding box with context scale 1.25-1.60."""
+    """Memotong area ROI di sekitar gabungan bbox XML dengan skala konteks 1.25–1.60."""
     h, w = image_rgb.shape[:2]
     x1 = min(b[0] for b in bboxes)
     y1 = min(b[1] for b in bboxes)
@@ -199,7 +199,7 @@ def _brightness_contrast_jitter(
     brightness_limit: float = 0.1,
     contrast_limit: float = 0.1,
 ) -> np.ndarray:
-    """Gentle brightness/contrast jitter on uint8 RGB image."""
+    """Jitter kecerahan dan kontras ringan pada citra RGB uint8."""
     img_f = image_rgb.astype(np.float32) / 255.0
     if contrast_limit > 0:
         alpha = random.uniform(1.0 - contrast_limit, 1.0 + contrast_limit)
@@ -212,7 +212,7 @@ def _brightness_contrast_jitter(
 
 
 def _mild_color_jitter(image_rgb: np.ndarray, strength: float = 0.1) -> np.ndarray:
-    """Mild ColorJitter (brightness, contrast, saturation) for leaf images."""
+    """ColorJitter ringan (kecerahan, kontras, saturasi) khusus citra daun."""
     img = _brightness_contrast_jitter(image_rgb, brightness_limit=strength, contrast_limit=strength)
     hsv = cv2.cvtColor(img, cv2.COLOR_RGB2HSV).astype(np.float32)
     sat_scale = random.uniform(1.0 - strength, 1.0 + strength)
@@ -229,7 +229,7 @@ def _warp_affine_constant(
     fill_color: Tuple[int, int, int] = (0, 0, 0),
     mask: Optional[np.ndarray] = None,
 ) -> Tuple[np.ndarray, Optional[np.ndarray]]:
-    """Apply affine transform with constant fill identically to image and optional mask."""
+    """Menerapkan transformasi affine identik pada citra dan mask dengan padding konstan."""
     h, w = image_rgb.shape[:2]
     mat = cv2.getRotationMatrix2D((w * 0.5, h * 0.5), angle_deg, scale)
     mat[0, 2] += tx_frac * w
@@ -257,19 +257,16 @@ def _warp_affine_constant(
 
 
 # ---------------------------------------------------------------------------
-# Task-Specific Transform Pipeline (448x448)
+# Pipeline Transformasi per Task (448x448)
 # ---------------------------------------------------------------------------
 
 class Eva02TaskTransform:
-    """Task-specific preprocessing & augmentation pipeline for EVA02-Base-448.
+    """Pipeline preprocessing & augmentasi spesifik per task untuk EVA02-Base-448.
 
-    - `fruit`: 448x448 Black Letterbox (0,0,0). Train: H-Flip, V-Flip, Brightness/Contrast (0.1).
-    - `leaf`: 448x448 Adaptive Edge-Color Letterbox. Train: H-Flip, V-Flip,
-              RandomRotation ±180° (edge-color fill), ColorJitter (0.1).
-    - `ripeness`: NO Adaptive Gamma, 0% ColorJitter. Train: BBox-Guided ROI Zoom (p=0.4,
-                  scale 1.25-1.60), 448x448 Black Letterbox (identical on XML mask),
-                  H-Flip (p=0.5), mild RandomAffine (±10°, translate 0.05, scale 0.95-1.05).
-                  Mask resized to 32x32.
+    - `fruit`: Letterbox hitam 448x448; train: H-Flip, V-Flip, Brightness/Contrast (0.1).
+    - `leaf`: Letterbox warna tepi median 448x448; train: H/V-Flip, rotasi ±180°, ColorJitter (0.1).
+    - `ripeness`: Tanpa Adaptive Gamma & 0% ColorJitter; train: ROI Zoom BBox (p=0.4),
+      letterbox hitam (sinkron ke mask XML), H-Flip, dan RandomAffine ringan. Mask -> 32x32.
     """
 
     def __init__(self, cfg: Config, task_name: str, is_train: bool = True) -> None:
@@ -294,12 +291,12 @@ class Eva02TaskTransform:
         else:
             raise ValueError(f"Unsupported task_name: {self.task_name}")
 
-        # Normalize with EVA-02 CLIP stats -> (3, 448, 448)
+        # Normalisasi statistik OpenAI CLIP EVA-02 -> tensor (3, 448, 448)
         img_chw = img.astype(np.float32).transpose(2, 0, 1) / 255.0
         img_chw = (img_chw - self.mean) / self.std
         img_tensor = torch.from_numpy(np.ascontiguousarray(img_chw))
 
-        # Mask tensor -> (1, 32, 32) float32 in [0.0, 1.0]
+        # Konversi mask ke tensor (1, 32, 32) float32 pada rentang [0.0, 1.0]
         if msk is None:
             mask_tensor = torch.zeros((1, self.cfg.mask_size, self.cfg.mask_size), dtype=torch.float32)
         else:
@@ -342,7 +339,7 @@ class Eva02TaskTransform:
         mask: Optional[np.ndarray],
         bboxes: Optional[List[Tuple[int, int, int, int]]],
     ) -> Tuple[np.ndarray, Optional[np.ndarray]]:
-        # Strictly NO Adaptive Gamma Correction & 0% ColorJitter
+        # Wajib tanpa Adaptive Gamma & 0% ColorJitter agar warna asli kematangan terjaga
         img_in = image_rgb
         msk_in = mask
 
@@ -394,7 +391,7 @@ def denormalize_image(
     mean: Tuple[float, float, float] = (0.48145466, 0.4578275, 0.40821073),
     std: Tuple[float, float, float] = (0.26862954, 0.26130258, 0.27577711),
 ) -> np.ndarray:
-    """Convert normalized (3, H, W) tensor back to uint8 RGB numpy image (H, W, 3)."""
+    """Mengembalikan tensor ternormalisasi (3, H, W) ke citra RGB uint8 (H, W, 3)."""
     img = tensor.detach().cpu().numpy().transpose(1, 2, 0)
     mean_arr = np.array(mean, dtype=np.float32).reshape(1, 1, 3)
     std_arr = np.array(std, dtype=np.float32).reshape(1, 1, 3)
@@ -403,13 +400,13 @@ def denormalize_image(
 
 
 # ---------------------------------------------------------------------------
-# Deterministic Per-Task Splits (seed=42, 0% Data Leakage)
+# Pembagian Split Deterministik per Task (seed=42, Bebas Data Leakage)
 # ---------------------------------------------------------------------------
 
 def build_task_splits(
     cfg: Config, task_name: str
 ) -> Tuple[List[SampleRecord], List[SampleRecord], List[SampleRecord]]:
-    """Build deterministic stratified train, val, and test splits for a single task."""
+    """Membangun split train, val, dan test secara stratified untuk satu task."""
     task_dir = cfg.get_task_dir(task_name)
     classes = cfg.task_classes[task_name]
 
@@ -431,7 +428,7 @@ def build_task_splits(
         return list(train_s), list(val_s), test_s
 
     if task_name == "leaf":
-        # Strictly 100% original images only — ignore `augmented/` subfolder completely
+        # Hanya pakai 100% citra asli — abaikan subfolder `augmented/` demi mencegah kebocoran data
         originals: List[SampleRecord] = []
         for cls_idx, cls_name in enumerate(classes):
             cls_dir = task_dir / cls_name
@@ -511,7 +508,7 @@ def summarize_task_splits(
 
 
 class MangroveSingleTaskDataset(Dataset):
-    """Single-task dataset returning (image[3,448,448], label, mask[1,32,32], has_mask)."""
+    """Dataset single-task mengembalikan (image[3,448,448], label, mask[1,32,32], has_mask)."""
 
     def __init__(self, samples: List[SampleRecord], transform: Eva02TaskTransform) -> None:
         self.samples = samples
@@ -525,6 +522,7 @@ class MangroveSingleTaskDataset(Dataset):
     ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
         rec = self.samples[index]
 
+        # Baca lewat np.fromfile + imdecode agar aman pada path Windows/Unicode
         raw_bytes = np.fromfile(str(rec.image_path), dtype=np.uint8)
         img_bgr = cv2.imdecode(raw_bytes, cv2.IMREAD_COLOR)
         if img_bgr is None:
@@ -555,7 +553,7 @@ class MangroveSingleTaskDataset(Dataset):
 
 
 def create_class_balanced_sampler(samples: List[SampleRecord]) -> WeightedRandomSampler:
-    """Create WeightedRandomSampler balancing classes within a single task (used for `fruit`)."""
+    """Membuat WeightedRandomSampler untuk menyeimbangkan kelas (dipakai pada task `fruit`)."""
     counts = Counter(s.label for s in samples)
     weights = np.array([1.0 / counts[s.label] for s in samples], dtype=np.float64)
     weights = weights / weights.sum()
@@ -567,7 +565,7 @@ def create_class_balanced_sampler(samples: List[SampleRecord]) -> WeightedRandom
 
 
 def compute_class_weights(samples: List[SampleRecord], num_classes: int) -> torch.Tensor:
-    """Compute normalized inverse-frequency class weights for FocalLoss."""
+    """Menghitung bobot kelas inverse-frequency ternormalisasi untuk FocalLoss."""
     counts = Counter(s.label for s in samples)
     total = float(len(samples))
     weights = torch.zeros(num_classes, dtype=torch.float32)

@@ -1,4 +1,4 @@
-"""Configuration and hyperparameters for Mangrove Multi-Task Learning."""
+"""Konfigurasi hyperparameter dan utilitas direktori untuk Swin-Tiny MTL Mangrove."""
 
 from __future__ import annotations
 
@@ -16,19 +16,19 @@ import torch
 
 @dataclass
 class Config:
-    # Paths
+    # Lokasi direktori utama
     project_root: Path = Path(__file__).resolve().parent
     data_root: Path = Path(r"C:\231402046\tubes_pacd\data_tubes")
     output_dir: Path = field(init=False)
     checkpoint_path: Path = field(init=False)
     history_path: Path = field(init=False)
 
-    # Dataset subdirectories
+    # Nama subfolder dataset per task
     fruit_dir_name: str = "data_buah_mangrove"
     leaf_dir_name: str = "data_daun_mangrove"
     ripeness_dir_name: str = "dataset_kematangan_mangrove"
 
-    # Task metadata
+    # Metadata task dan daftar kelas (urutan = indeks label)
     task_names: Tuple[str, str, str] = ("fruit", "leaf", "ripeness")
     task_classes: Dict[int, Tuple[str, ...]] = field(
         default_factory=lambda: {
@@ -43,13 +43,13 @@ class Config:
         }
     )
 
-    # Splits
-    val_ratio_from_train: float = 0.15  # Task 0 & Task 2 val split from data_train
-    leaf_train_ratio: float = 0.70      # Task 1 stratified 70/15/15 split
+    # Rasio pembagian data (stratified)
+    val_ratio_from_train: float = 0.15  # Val 15% diambil dari data_train (Task 0 & 2)
+    leaf_train_ratio: float = 0.70      # Split 70/15/15 dari citra asli (Task 1)
     leaf_val_ratio: float = 0.15
     leaf_test_ratio: float = 0.15
 
-    # Preprocessing
+    # Parameter pra-pemrosesan citra (224x224, normalisasi ImageNet, adaptive gamma)
     image_size: int = 224
     imagenet_mean: Tuple[float, float, float] = (0.485, 0.456, 0.406)
     imagenet_std: Tuple[float, float, float] = (0.229, 0.224, 0.225)
@@ -57,12 +57,12 @@ class Config:
     gamma_min: float = 0.75
     gamma_max: float = 1.35
 
-    # Model
+    # Pengaturan arsitektur model
     backbone_name: str = "swin_tiny_patch4_window7_224"
     pretrained: bool = True
     dropout_rate: float = 0.3
 
-    # Training
+    # Hyperparameter training & stabilitas
     seed: int = 42
     batch_size: int = 32
     num_epochs: int = 50
@@ -98,7 +98,7 @@ class Config:
 
 
 def seed_everything(seed: int = 42) -> None:
-    """Fix random seeds across Python, NumPy, and PyTorch for reproducibility."""
+    """Kunci random seed Python, NumPy, dan PyTorch agar hasil eksperimen konsisten."""
     random.seed(seed)
     os.environ["PYTHONHASHSEED"] = str(seed)
     np.random.seed(seed)
@@ -111,17 +111,17 @@ def seed_everything(seed: int = 42) -> None:
 
 
 def get_device() -> torch.device:
-    """Return CUDA device if available, otherwise CPU."""
+    """Gunakan GPU CUDA jika tersedia, selain itu fallback ke CPU."""
     return torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
 def _format_num_tag(value: float) -> str:
-    """Format numeric hyperparameter compactly for folder names (e.g. 1e-4, 0.01)."""
+    """Format angka hyperparameter secara ringkas untuk nama folder (mis. 5e-5, 0.01)."""
     return f"{value:g}".replace("+", "")
 
 
 def _sanitize_name(name: str) -> str:
-    """Sanitize optional experiment label for safe filesystem folder naming."""
+    """Bersihkan karakter non-alfanumerik pada label eksperimen agar aman sebagai nama folder."""
     cleaned = re.sub(r"[^A-Za-z0-9._-]+", "_", name.strip()).strip("_")
     return cleaned
 
@@ -131,7 +131,7 @@ def build_run_dir(
     cfg: Config,
     exp_name: Optional[str] = None,
 ) -> Path:
-    """Create a unique per-run output directory path encoding timestamp and key hyperparameters."""
+    """Buat path folder output unik berisi timestamp dan ringkasan hyperparameter."""
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     param_tag = (
         f"ep{cfg.num_epochs}_bs{cfg.batch_size}"
@@ -158,7 +158,7 @@ def build_run_dir(
 
 
 def find_latest_run_dir(base_output_dir: Path) -> Optional[Path]:
-    """Find the most recent run directory containing `best_model.pth`."""
+    """Cari folder eksperimen terbaru di outputs/ yang sudah memiliki best_model.pth."""
     latest_marker = base_output_dir / "latest_run.txt"
     if latest_marker.is_file():
         recorded = latest_marker.read_text(encoding="utf-8").strip()
@@ -179,7 +179,7 @@ def find_latest_run_dir(base_output_dir: Path) -> Optional[Path]:
             run_dirs.sort(key=lambda d: (d / "best_model.pth").stat().st_mtime, reverse=True)
             return run_dirs[0]
 
-    # Backward compatibility with flat outputs/best_model.pth
+    # Fallback jika struktur outputs/ masih flat (tanpa subfolder run)
     if (base_output_dir / "best_model.pth").is_file():
         return base_output_dir
 

@@ -1,4 +1,4 @@
-"""Single-Task Training Script for EVA02-Base-448 + SPM + Active BBox-Guided Spatial Gating."""
+"""Skrip training Single-Task EVA02-Base-448 + SPM + Active BBox-Guided Spatial Gating."""
 
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ def train_one_epoch(
     use_amp: bool,
     desc: str,
 ) -> Dict[str, float]:
-    """Run one training epoch with gradient accumulation, AMP FP16, grad clipping, and Model EMA."""
+    """Menjalankan 1 epoch training dengan gradient accumulation, AMP FP16, grad clipping, dan EMA."""
     model.train()
     amp_enabled = use_amp and device.type == "cuda"
 
@@ -67,7 +67,7 @@ def train_one_epoch(
         masks = masks.to(device, non_blocking=True)
         has_mask = has_mask.to(device, non_blocking=True)
 
-        # Compute exact window size for the last partial accumulation window
+        # Hitung ukuran jendela akumulasi aktual (penting untuk batch sisa di akhir epoch)
         is_accum_boundary = (step % grad_accum_steps == 0) or (step == num_batches)
         if step > num_batches - (num_batches % grad_accum_steps) and (num_batches % grad_accum_steps != 0):
             current_accum = num_batches % grad_accum_steps
@@ -119,7 +119,7 @@ def validate_one_epoch(
     use_amp: bool,
     desc: str,
 ) -> Dict[str, float]:
-    """Evaluate model (typically EMA weights) on the validation DataLoader."""
+    """Mengevaluasi model (umumnya bobot EMA) pada DataLoader validasi."""
     model.eval()
     amp_enabled = use_amp and device.type == "cuda"
 
@@ -158,7 +158,7 @@ def validate_one_epoch(
 
 
 def train_single_task(cfg: Config, task_name: str, args: argparse.Namespace) -> Path:
-    """Train a dedicated EVA02-Base-448 model for one task and save best EMA checkpoint."""
+    """Melatih satu model EVA02-Base-448 untuk task tertentu dan menyimpan checkpoint EMA terbaik."""
     seed_everything(cfg.seed)
     device = get_device()
 
@@ -183,7 +183,7 @@ def train_single_task(cfg: Config, task_name: str, args: argparse.Namespace) -> 
     )
     print(f"{'=' * 72}")
 
-    # 1. Build task splits & DataLoaders
+    # 1. Bangun split dataset dan DataLoader sesuai karakteristik task
     train_samples, val_samples, test_samples = build_task_splits(cfg, task_name)
     print(summarize_task_splits(task_name, train_samples, val_samples, test_samples))
 
@@ -226,7 +226,7 @@ def train_single_task(cfg: Config, task_name: str, args: argparse.Namespace) -> 
         persistent_workers=persistent,
     )
 
-    # 2. Model, EMA, Loss, Differential AdamW, SequentialLR (Warmup + Cosine)
+    # 2. Inisialisasi model, EMA, loss, optimizer AdamW diferensial, dan scheduler Warmup + Cosine
     num_classes = cfg.get_num_classes(task_name)
     model = Eva02MangroveModel(
         task_name=task_name,
@@ -280,7 +280,7 @@ def train_single_task(cfg: Config, task_name: str, args: argparse.Namespace) -> 
 
     scaler = torch.amp.GradScaler(device.type, enabled=(cfg.use_amp and device.type == "cuda"))
 
-    # Save run config
+    # Simpan konfigurasi run agar evaluasi dapat merekonstruksi pengaturan model
     serializable_cfg = {
         k: str(v) if isinstance(v, Path) else v
         for k, v in asdict(cfg).items()
@@ -295,7 +295,7 @@ def train_single_task(cfg: Config, task_name: str, args: argparse.Namespace) -> 
     with open(run_config_path, "w", encoding="utf-8") as fh:
         json.dump(serializable_cfg, fh, indent=2)
 
-    # 3. Training Loop with Early Stopping on Val Macro-F1 (tie-breaker: Val Loss)
+    # 3. Loop training dengan Early Stopping berbasis Val Macro-F1 (tie-breaker: Val Loss)
     history: Dict[str, List[float]] = {
         "epoch": [],
         "backbone_lr": [],
@@ -335,7 +335,7 @@ def train_single_task(cfg: Config, task_name: str, args: argparse.Namespace) -> 
             desc=f"[{task_name}] Ep {epoch:02d}/{cfg.num_epochs} Train",
         )
 
-        # Evaluate using EMA model for smoother generalization
+        # Validasi menggunakan bobot EMA untuk generalisasi yang lebih stabil
         val_metrics = validate_one_epoch(
             model=model_ema.module,
             criterion=criterion,
@@ -377,7 +377,7 @@ def train_single_task(cfg: Config, task_name: str, args: argparse.Namespace) -> 
             f"Val(EMA) Loss={val_metrics['total_loss']:.4f}, Acc={val_metrics['accuracy']:.4f}, F1={val_metrics['macro_f1']:.4f}{spat_str}"
         )
 
-        # Checkpoint criterion: higher Val Macro-F1, tie-breaker lower Val Loss
+        # Kriteria checkpoint terbaik: Val Macro-F1 lebih tinggi, atau setara dengan Val Loss lebih kecil
         val_f1 = val_metrics["macro_f1"]
         val_loss = val_metrics["total_loss"]
         improved = (val_f1 > best_val_f1 + 1e-6) or (
@@ -421,6 +421,7 @@ def train_single_task(cfg: Config, task_name: str, args: argparse.Namespace) -> 
 
 
 def parse_args() -> argparse.Namespace:
+    """Mengurai argumen baris perintah untuk training single-task."""
     defaults = Config()
     parser = argparse.ArgumentParser(
         description="Train EVA02-Base-448 Single-Task Mangrove Models"

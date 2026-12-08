@@ -1,4 +1,4 @@
-"""Evaluation & Task-Specific TTA Script for EVA02-Base-448 Single-Task Models."""
+"""Skrip evaluasi dan TTA spesifik task untuk model Single-Task EVA02-Base-448."""
 
 from __future__ import annotations
 
@@ -41,9 +41,9 @@ from src.model import Eva02MangroveModel
 def build_tta_views(
     images: torch.Tensor, task_name: str, crop_margin: float = 0.04
 ) -> List[torch.Tensor]:
-    """Build task-specific TTA views:
+    """Membentuk view TTA sesuai task:
     - `fruit` & `leaf`: 2-View TTA (Original, H-Flip)
-    - `ripeness`: 4-View TTA (Original, H-Flip, 92% Center Crop -> Resize 448, Zoom + H-Flip)
+    - `ripeness`: 4-View TTA (Original, H-Flip, 92% Center Crop -> Resize 448, Crop + H-Flip)
     """
     view_orig = images
     view_hflip = torch.flip(images, dims=[3])
@@ -74,7 +74,7 @@ def run_task_inference(
     use_amp: bool = True,
     max_vis_samples: int = 8,
 ) -> Tuple[List[int], List[int], np.ndarray, List[Dict[str, object]]]:
-    """Run inference on a task's test DataLoader with optional task-specific TTA."""
+    """Menjalankan inferensi pada test DataLoader satu task dengan opsi TTA."""
     model.eval()
     amp_enabled = use_amp and device.type == "cuda"
 
@@ -142,7 +142,7 @@ def run_task_inference(
                         "true_label": labels_list[i],
                         "pred_label": preds_list[i],
                         "confidence": confs_list[i],
-                        "attention": spatial_maps[i],  # (32, 32)
+                        "attention": spatial_maps[i],  # Peta perhatian (32, 32)
                     }
                 )
 
@@ -158,7 +158,7 @@ def run_task_inference(
 
 
 def plot_training_curves(history_path: Path, task_name: str, save_path: Path) -> None:
-    """Plot Training vs Validation Loss and Macro-F1 curves for a single task."""
+    """Memplot kurva Loss dan Macro-F1 (Train vs Val EMA) untuk satu task."""
     if not history_path.is_file():
         print(f"[Warn] History not found at {history_path}; skipping training curves.")
         return
@@ -201,7 +201,7 @@ def plot_confusion_matrix(
     title: str,
     save_path: Path,
 ) -> np.ndarray:
-    """Plot and save confusion matrix with counts and row percentages."""
+    """Memplot dan menyimpan confusion matrix dengan jumlah sampel dan persentase per baris."""
     cm = confusion_matrix(y_true, y_pred, labels=list(range(len(class_names))))
     cm_sum = cm.sum(axis=1, keepdims=True)
     cm_pct = np.divide(cm.astype(np.float64), cm_sum, out=np.zeros_like(cm, dtype=np.float64), where=cm_sum > 0) * 100.0
@@ -243,7 +243,7 @@ def overlay_spatial_attention(
     attn_map: np.ndarray,
     alpha: float = 0.45,
 ) -> np.ndarray:
-    """Upsample 32x32 spatial attention map to 448x448 image size and blend with JET heatmap."""
+    """Memperbesar peta perhatian 32x32 ke 448x448 lalu menumpuknya sebagai heatmap JET."""
     h, w = image_rgb.shape[:2]
     attn_up = cv2.resize(attn_map.astype(np.float32), (w, h), interpolation=cv2.INTER_CUBIC)
     a_min, a_max = float(attn_up.min()), float(attn_up.max())
@@ -260,7 +260,7 @@ def plot_ripeness_spatial_attention(
     cfg: Config,
     save_path: Path,
 ) -> None:
-    """Visualize 32x32 -> 448x448 spatial attention overlays for `ripeness` test predictions."""
+    """Menyimpan grid visualisasi overlay perhatian spasial 32x32 -> 448x448 untuk task `ripeness`."""
     if not vis_samples:
         return
 
@@ -314,7 +314,7 @@ def evaluate_task(
     args: argparse.Namespace,
     defaults: Config,
 ) -> Dict[str, object]:
-    """Evaluate a single trained EVA02-Base-448 task model and save metrics + plots."""
+    """Mengevaluasi satu model EVA02-Base-448 terlatih lalu menyimpan metrik dan plot."""
     if args.output_dir is not None and args.task != "all":
         run_dir = args.output_dir
     elif args.checkpoint is not None and args.task != "all":
@@ -365,6 +365,7 @@ def evaluate_task(
         dropout_rate=cfg.dropout_rate,
     ).to(device)
 
+    # Prioritaskan bobot EMA untuk inferensi kecuali flag --use-raw diaktifkan
     use_ema = (not args.use_raw) and ("ema_state_dict" in ckpt)
     state_dict = ckpt["ema_state_dict"] if use_ema else ckpt["model_state_dict"]
     model.load_state_dict(state_dict)
@@ -461,6 +462,7 @@ def evaluate_task(
 
 
 def parse_args() -> argparse.Namespace:
+    """Mengurai argumen baris perintah untuk evaluasi single-task."""
     defaults = Config()
     parser = argparse.ArgumentParser(
         description="Evaluate EVA02-Base-448 Single-Task Mangrove Models"

@@ -1,1 +1,1 @@
-"""Mangrove Multi-Task Learning core package."""
+"""Paket inti Multi-Task Learning klasifikasi citra mangrove."""

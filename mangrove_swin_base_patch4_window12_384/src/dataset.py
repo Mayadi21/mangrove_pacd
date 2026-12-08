@@ -1,4 +1,4 @@
-"""Unified Multi-Task Dataset, Pascal VOC XML mask parser, and balanced sampler."""
+"""Dataset Multi-Task terpadu, parser mask XML Pascal VOC, dan sampler seimbang."""
 
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ def _is_image_file(path: Path) -> bool:
 
 
 def _list_direct_images(directory: Path) -> List[Path]:
-    """List image files directly inside `directory` (non-recursive; ignores subfolders)."""
+    """Ambil file citra langsung di dalam folder (tanpa masuk ke subfolder)."""
     if not directory.is_dir():
         raise FileNotFoundError(f"Expected class directory not found: {directory}")
     files = [p for p in sorted(directory.iterdir()) if _is_image_file(p)]
@@ -42,12 +42,7 @@ def _list_direct_images(directory: Path) -> List[Path]:
 
 
 def parse_voc_xml_mask(xml_path: Path, img_h: int, img_w: int) -> Tuple[np.ndarray, bool]:
-    """Parse Pascal VOC XML bounding boxes into a binary foreground mask (H, W).
-
-    Returns:
-        mask: float32 array of shape (img_h, img_w) with 1.0 inside bbox, 0.0 outside.
-        has_mask: True if at least one valid bounding box was parsed, else False.
-    """
+    """Konversi bounding box XML Pascal VOC menjadi mask biner (H, W) bernilai 1 di area objek."""
     mask = np.zeros((img_h, img_w), dtype=np.float32)
     if not xml_path.is_file():
         return mask, False
@@ -58,7 +53,7 @@ def parse_voc_xml_mask(xml_path: Path, img_h: int, img_w: int) -> Tuple[np.ndarr
     except (ET.ParseError, OSError):
         return mask, False
 
-    # Check if XML size differs from actual image size; rescale coordinates if needed
+    # Skalakan ulang koordinat jika dimensi pada XML berbeda dengan dimensi citra asli
     scale_x, scale_y = 1.0, 1.0
     size_node = root.find("size")
     if size_node is not None:
@@ -100,7 +95,7 @@ def parse_voc_xml_mask(xml_path: Path, img_h: int, img_w: int) -> Tuple[np.ndarr
 
 
 def _collect_task0_fruit(cfg: Config) -> Tuple[List[SampleRecord], List[SampleRecord], List[SampleRecord]]:
-    """Task 0 — Mangrove Fruit Species (data_train -> 85/15 stratified train/val, data_test -> test)."""
+    """Task 0 (Buah): split 85/15 stratified dari data_train untuk train/val, data_test tetap utuh."""
     task_dir = cfg.get_task_dir(0)
     classes = cfg.task_classes[0]
 
@@ -126,12 +121,10 @@ def _collect_task0_fruit(cfg: Config) -> Tuple[List[SampleRecord], List[SampleRe
 
 
 def _collect_task1_leaf(cfg: Config) -> Tuple[List[SampleRecord], List[SampleRecord], List[SampleRecord]]:
-    """Task 1 — Mangrove Leaf Type with leak-free optional `augmented/` inclusion.
+    """Task 1 (Daun): split 70/15/15 dari citra original, dengan opsi augmented/ bebas leakage.
 
-    Always performs the 70/15/15 stratified split strictly on direct original images
-    so validation and test sets remain 100% unseen originals. When `cfg.use_leaf_augmented`
-    is True, adds augmented variants from `<class>/augmented/` ONLY for parent originals
-    that belong to the training split (zero data leakage into val/test).
+    Jika use_leaf_augmented=True, file dari augmented/ hanya ditambahkan untuk citra induk
+    yang masuk split train; val dan test selalu 100% citra original.
     """
     task_dir = cfg.get_task_dir(1)
     classes = cfg.task_classes[1]
@@ -139,7 +132,7 @@ def _collect_task1_leaf(cfg: Config) -> Tuple[List[SampleRecord], List[SampleRec
     all_originals: List[SampleRecord] = []
     for cls_idx, cls_name in enumerate(classes):
         cls_dir = task_dir / cls_name
-        # Step 1: Collect ONLY direct original image files
+        # Tahap 1: Kumpulkan hanya file citra original di level teratas
         for entry in sorted(os.scandir(cls_dir), key=lambda e: e.name):
             if entry.is_dir():
                 continue
@@ -171,7 +164,7 @@ def _collect_task1_leaf(cfg: Config) -> Tuple[List[SampleRecord], List[SampleRec
 
     train_samples: List[SampleRecord] = list(train_orig)
 
-    # Step 2 (optional): Append pre-generated augmented images ONLY for train parent stems
+    # Tahap 2 (opsional): Tambahkan citra augmented/ khusus untuk induk yang masuk split train
     if cfg.use_leaf_augmented:
         train_parent_keys = {(s.label, s.image_path.stem) for s in train_orig}
         heldout_parent_keys = {
@@ -184,7 +177,7 @@ def _collect_task1_leaf(cfg: Config) -> Tuple[List[SampleRecord], List[SampleRec
             if not aug_dir.is_dir():
                 continue
             for aug_path in _list_direct_images(aug_dir):
-                # Augmented naming convention: `<orig_stem>-<aug_type>.JPG`
+                # Pola penamaan file augmented: `<nama_induk>-<jenis_aug>.JPG`
                 parent_stem = aug_path.stem.split("-", 1)[0]
                 key = (cls_idx, parent_stem)
                 if key in train_parent_keys:
@@ -192,7 +185,7 @@ def _collect_task1_leaf(cfg: Config) -> Tuple[List[SampleRecord], List[SampleRec
                         SampleRecord(image_path=aug_path, label=cls_idx, task_id=1)
                     )
                 else:
-                    # Ensure held-out (val/test) augmented variants are strictly excluded
+                    # Pastikan varian augmented dari citra val/test tidak pernah masuk train
                     assert key in heldout_parent_keys or parent_stem != "", (
                         f"Unmatched augmented leaf file: {aug_path}"
                     )
@@ -201,7 +194,7 @@ def _collect_task1_leaf(cfg: Config) -> Tuple[List[SampleRecord], List[SampleRec
 
 
 def _collect_task2_ripeness(cfg: Config) -> Tuple[List[SampleRecord], List[SampleRecord], List[SampleRecord]]:
-    """Task 2 — Ripeness Level (data_train with VOC XML masks -> 85/15 train/val, data_test -> no mask)."""
+    """Task 2 (Kematangan): data_train (dengan XML) -> 85/15 train/val, data_test -> tanpa XML."""
     task_dir = cfg.get_task_dir(2)
     classes = cfg.task_classes[2]
 
@@ -227,7 +220,7 @@ def _collect_task2_ripeness(cfg: Config) -> Tuple[List[SampleRecord], List[Sampl
     for cls_idx, cls_name in enumerate(classes):
         cls_dir = task_dir / "data_test" / cls_name
         for img_path in _list_direct_images(cls_dir):
-            # Test set has no XML masks -> xml_path=None (has_mask=False)
+            # Data test tidak memiliki anotasi XML -> has_mask=False
             test_samples.append(
                 SampleRecord(image_path=img_path, label=cls_idx, task_id=2, xml_path=None)
             )
@@ -238,7 +231,7 @@ def _collect_task2_ripeness(cfg: Config) -> Tuple[List[SampleRecord], List[Sampl
 def build_dataset_splits(
     cfg: Config,
 ) -> Tuple[List[SampleRecord], List[SampleRecord], Dict[int, List[SampleRecord]]]:
-    """Build deterministic stratified train, val, and per-task test sample lists."""
+    """Gabungkan split stratified train, val, dan test per task secara deterministik."""
     t0_train, t0_val, t0_test = _collect_task0_fruit(cfg)
     t1_train, t1_val, t1_test = _collect_task1_leaf(cfg)
     t2_train, t2_val, t2_test = _collect_task2_ripeness(cfg)
@@ -255,7 +248,7 @@ def summarize_splits(
     val_samples: List[SampleRecord],
     test_by_task: Dict[int, List[SampleRecord]],
 ) -> str:
-    """Return a clean tabular summary of sample counts across tasks and splits."""
+    """Susun ringkasan jumlah sampel, status leaf_aug, dan cakupan mask XML per task."""
     lines = ["Dataset Split Summary:"]
     for tid, tname in enumerate(cfg.task_names):
         tr = [s for s in train_samples if s.task_id == tid]
@@ -286,7 +279,7 @@ def summarize_splits(
 
 
 class MangroveMTLDataset(Dataset):
-    """Unified Multi-Task Dataset returning (image, label, task_id, mask, has_mask)."""
+    """Dataset PyTorch terpadu yang mengembalikan (image, label, task_id, mask, has_mask)."""
 
     def __init__(
         self,
@@ -304,7 +297,7 @@ class MangroveMTLDataset(Dataset):
     ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
         rec = self.samples[index]
 
-        # Read image via numpy + imdecode to support any Unicode/Windows path reliably
+        # Baca lewat np.fromfile + imdecode agar aman pada path Windows/Unicode
         raw_bytes = np.fromfile(str(rec.image_path), dtype=np.uint8)
         img_bgr = cv2.imdecode(raw_bytes, cv2.IMREAD_COLOR)
         if img_bgr is None:
@@ -321,7 +314,7 @@ class MangroveMTLDataset(Dataset):
 
         img_tensor, mask_tensor = self.transform(img_rgb, task_id=rec.task_id, mask=raw_mask)
 
-        # If geometric augmentation moved the box completely out of frame, guard has_mask
+        # Jika augmentasi menggeser bbox keluar frame, matikan has_mask agar loss spasial aman
         if has_mask and float(mask_tensor.sum().item()) <= 0.0:
             has_mask = False
 
@@ -336,13 +329,10 @@ def create_balanced_multitask_sampler(
     samples: List[SampleRecord],
     num_samples: Optional[int] = None,
 ) -> WeightedRandomSampler:
-    """Create WeightedRandomSampler balancing both inter-task proportion and intra-task classes.
+    """Buat WeightedRandomSampler untuk menyeimbangkan proporsi antar-task dan antar-kelas.
 
-    Each sample in task t, class c receives weight:
-        w = 1 / (N_tasks * C_t * count(t, c))
-    This guarantees:
-        - Each task contributes an equal 1/N_tasks expected share per batch.
-        - Within each task, every class contributes an equal 1/C_t share.
+    Bobot sampel pada task t, kelas c: w = 1 / (N_tasks * C_t * count(t, c)),
+    sehingga tiap task dan tiap kelas di dalamnya muncul seimbang pada setiap batch.
     """
     task_class_counts = Counter((s.task_id, s.label) for s in samples)
     classes_per_task: Dict[int, set] = {}
@@ -356,7 +346,7 @@ def create_balanced_multitask_sampler(
         cnt = task_class_counts[(s.task_id, s.label)]
         weights[idx] = 1.0 / (n_tasks * n_cls * cnt)
 
-    # Normalize weights to sum to 1.0
+    # Normalisasi bobot agar totalnya 1.0
     weights = weights / weights.sum()
 
     return WeightedRandomSampler(

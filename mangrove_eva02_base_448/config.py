@@ -1,4 +1,4 @@
-"""Configuration and hyperparameters for EVA02-Base-448 Single-Task Mangrove Models."""
+"""Konfigurasi path dan hyperparameter untuk model Single-Task EVA02-Base-448."""
 
 from __future__ import annotations
 
@@ -16,12 +16,12 @@ import torch
 
 @dataclass
 class Config:
-    # Paths
+    # Path direktori proyek dan dataset
     project_root: Path = Path(__file__).resolve().parent
     data_root: Path = Path(r"C:\231402046\tubes_pacd\data_tubes")
     output_dir: Path = field(init=False)
 
-    # Dataset subdirectories
+    # Subfolder dataset untuk masing-masing task
     task_dir_names: Dict[str, str] = field(
         default_factory=lambda: {
             "fruit": "data_buah_mangrove",
@@ -30,7 +30,7 @@ class Config:
         }
     )
 
-    # Task metadata
+    # Metadata task dan daftar nama kelas
     task_names: Tuple[str, str, str] = ("fruit", "leaf", "ripeness")
     task_classes: Dict[str, Tuple[str, ...]] = field(
         default_factory=lambda: {
@@ -45,33 +45,33 @@ class Config:
         }
     )
 
-    # Splits (consistent seed=42, 0% data leakage, leaf=100% original images only)
+    # Rasio split (seed=42 konsisten, bebas data leakage; leaf hanya pakai citra asli)
     val_ratio_from_train: float = 0.15
     leaf_train_ratio: float = 0.70
     leaf_val_ratio: float = 0.15
     leaf_test_ratio: float = 0.15
 
-    # Preprocessing (448x448 + OpenAI CLIP normalization matching EVA-02 default_cfg)
+    # Preprocessing: input 448x448 & normalisasi OpenAI CLIP sesuai bawaan EVA-02
     image_size: int = 448
-    mask_size: int = 32  # 448 / patch14 = 32x32
+    mask_size: int = 32  # Grid patch 448 / 14 = 32x32
     norm_mean: Tuple[float, float, float] = (0.48145466, 0.4578275, 0.40821073)
     norm_std: Tuple[float, float, float] = (0.26862954, 0.26130258, 0.27577711)
 
-    # Ripeness BBox-Guided ROI Zoom
+    # Augmentasi ROI Zoom berbasis BBox XML (khusus task ripeness)
     roi_zoom_prob: float = 0.4
     roi_zoom_scale_range: Tuple[float, float] = (1.25, 1.60)
 
-    # Model
+    # Konfigurasi backbone dan regularisasi
     backbone_name: str = "eva02_base_patch14_448.mim_in22k_ft_in22k_in1k"
     pretrained: bool = True
     dropout_rate: float = 0.3
 
-    # Loss
-    label_smoothing: float = 0.05  # fruit & leaf
-    focal_gamma: float = 2.0       # ripeness
-    aux_spatial_weight: float = 0.25  # ripeness: 0.25 * (BCE + Dice)
+    # Hyperparameter loss per task
+    label_smoothing: float = 0.05  # Untuk fruit & leaf (CrossEntropy)
+    focal_gamma: float = 2.0       # Untuk ripeness (Focal Loss)
+    aux_spatial_weight: float = 0.25  # Bobot loss spasial ripeness: 0.25 * (BCE + Dice)
 
-    # Training (effective batch size = batch_size * grad_accum_steps = 16)
+    # Hyperparameter training (effective batch size = batch_size * grad_accum_steps = 16)
     seed: int = 42
     batch_size: int = 8
     grad_accum_steps: int = 2
@@ -93,16 +93,18 @@ class Config:
         self.output_dir = self.project_root / "outputs"
 
     def get_task_dir(self, task_name: str) -> Path:
+        """Mengembalikan path folder dataset untuk task tertentu."""
         if task_name not in self.task_dir_names:
             raise ValueError(f"Unknown task '{task_name}'. Expected one of {self.task_names}.")
         return self.data_root / self.task_dir_names[task_name]
 
     def get_num_classes(self, task_name: str) -> int:
+        """Mengembalikan jumlah kelas target pada task tertentu."""
         return len(self.task_classes[task_name])
 
 
 def seed_everything(seed: int = 42) -> None:
-    """Fix random seeds across Python, NumPy, and PyTorch for reproducibility."""
+    """Mengunci random seed di Python, NumPy, dan PyTorch demi reprodusibilitas."""
     random.seed(seed)
     os.environ["PYTHONHASHSEED"] = str(seed)
     np.random.seed(seed)
@@ -115,11 +117,12 @@ def seed_everything(seed: int = 42) -> None:
 
 
 def get_device() -> torch.device:
-    """Return CUDA device if available, otherwise CPU."""
+    """Mengembalikan device CUDA jika GPU tersedia, selain itu CPU."""
     return torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
 def _sanitize_name(name: str) -> str:
+    """Membersihkan karakter tidak aman agar nama folder eksperimen valid."""
     cleaned = re.sub(r"[^A-Za-z0-9._-]+", "_", name.strip()).strip("_")
     return cleaned
 
@@ -129,7 +132,7 @@ def build_task_run_dir(
     task_name: str,
     exp_name: Optional[str] = None,
 ) -> Path:
-    """Create unique per-task run directory: outputs/<timestamp>[_<exp_name>]_<task>/."""
+    """Membuat path folder run unik per task: outputs/<timestamp>[_<exp_name>]_<task>/."""
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     parts = [timestamp]
     if exp_name:
@@ -148,14 +151,14 @@ def build_task_run_dir(
 
 
 def record_latest_task_run(base_output_dir: Path, task_name: str, run_dir: Path) -> None:
-    """Save latest run directory pointer for `task_name` under outputs/."""
+    """Menyimpan penunjuk folder run terbaru untuk `task_name` di outputs/."""
     base_output_dir.mkdir(parents=True, exist_ok=True)
     marker = base_output_dir / f"latest_{task_name}.txt"
     marker.write_text(str(run_dir.resolve()), encoding="utf-8")
 
 
 def find_latest_task_run_dir(base_output_dir: Path, task_name: str) -> Optional[Path]:
-    """Find the most recent run directory for `task_name` containing `best_model.pth`."""
+    """Mencari folder run terbaru untuk `task_name` yang berisi `best_model.pth`."""
     marker = base_output_dir / f"latest_{task_name}.txt"
     if marker.is_file():
         recorded = marker.read_text(encoding="utf-8").strip()
@@ -166,6 +169,7 @@ def find_latest_task_run_dir(base_output_dir: Path, task_name: str) -> Optional[
             if (rec_path / "best_model.pth").is_file():
                 return rec_path
 
+    # Fallback: cari folder berakhiran _<task_name> terbaru berdasarkan mtime checkpoint
     if base_output_dir.is_dir():
         candidates = [
             d

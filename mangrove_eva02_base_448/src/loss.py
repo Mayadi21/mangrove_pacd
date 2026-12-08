@@ -1,4 +1,4 @@
-"""Loss functions for EVA02-Base-448 Single-Task Mangrove Models."""
+"""Fungsi loss per task untuk model Single-Task EVA02-Base-448."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import torch.nn.functional as F
 
 
 class FocalLoss(nn.Module):
-    """Multi-class Focal Loss with optional class weights."""
+    """Multi-class Focal Loss dengan bobot kelas opsional untuk menangani imbalance."""
 
     def __init__(
         self,
@@ -25,6 +25,7 @@ class FocalLoss(nn.Module):
             self.weight = None
 
     def forward(self, logits: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
+        # Hitung dalam FP32 agar stabil saat AMP aktif
         logits_f = logits.float()
         ce_loss = F.cross_entropy(logits_f, targets, reduction="none")
         pt = torch.exp(-ce_loss)
@@ -38,7 +39,7 @@ class FocalLoss(nn.Module):
 
 
 class SoftDiceLoss(nn.Module):
-    """Soft Dice Loss computed on binary spatial logits and target foreground masks."""
+    """Soft Dice Loss antara logit spasial biner dan mask foreground target."""
 
     def __init__(self, eps: float = 1e-6) -> None:
         super().__init__()
@@ -56,7 +57,7 @@ class SoftDiceLoss(nn.Module):
 
 
 class RipenessJointLoss(nn.Module):
-    """FocalLoss (gamma=2.0, class-weighted) + 0.25 * (BCEWithLogitsLoss + DiceLoss)."""
+    """Loss gabungan ripeness: FocalLoss + 0.25 * (BCEWithLogitsLoss + SoftDiceLoss)."""
 
     def __init__(
         self,
@@ -85,6 +86,7 @@ class RipenessJointLoss(nn.Module):
         bce_val = 0.0
         dice_val = 0.0
 
+        # Hitung auxiliary spatial loss hanya pada sampel yang punya mask XML valid
         spatial_logits = outputs.get("spatial_mask")
         if spatial_logits is not None and has_mask.any():
             active_logits = spatial_logits[has_mask].float()
@@ -114,7 +116,7 @@ class RipenessJointLoss(nn.Module):
 
 
 class StandardTaskLoss(nn.Module):
-    """CrossEntropyLoss with label smoothing for `fruit` and `leaf` tasks."""
+    """CrossEntropyLoss dengan label smoothing untuk task `fruit` dan `leaf`."""
 
     def __init__(self, label_smoothing: float = 0.05) -> None:
         super().__init__()
@@ -147,7 +149,7 @@ def build_task_criterion(
     aux_spatial_weight: float = 0.25,
     class_weights: Optional[torch.Tensor] = None,
 ) -> nn.Module:
-    """Factory returning the appropriate loss module for the given task."""
+    """Factory untuk memilih modul loss yang sesuai dengan task."""
     if task_name == "ripeness":
         return RipenessJointLoss(
             gamma=focal_gamma,

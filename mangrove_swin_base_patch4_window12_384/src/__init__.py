@@ -1,1 +1,1 @@
-"""Mangrove Multi-Task Learning (Swin-Base Window12 384) core package."""
+"""Paket inti Multi-Task Learning Swin-Base 384 klasifikasi citra mangrove."""

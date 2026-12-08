@@ -1,4 +1,4 @@
-"""EVA02-Base-448 + Strip Pooling Module (SPM) + Active BBox-Guided Spatial Gating."""
+"""Arsitektur EVA02-Base-448 + Strip Pooling Module (SPM) + Active BBox-Guided Spatial Gating."""
 
 from __future__ import annotations
 
@@ -11,10 +11,10 @@ import torch.nn as nn
 
 
 class StripPoolingModule(nn.Module):
-    """Strip Pooling Module (SPM) on 2D spatial feature maps (B, C, H, W).
+    """Strip Pooling Module (SPM) pada feature map 2D (B, C, H, W).
 
-    Applies horizontal and vertical adaptive strip pooling + 1D convolution,
-    re-expands to (H, W), fuses via addition, and applies a residual sigmoid gate.
+    Menangkap konteks horizontal dan vertikal jarak jauh lewat adaptive strip pooling
+    + Conv1d, lalu menggabungkannya dengan residual sigmoid gate.
     """
 
     def __init__(self, channels: int) -> None:
@@ -38,20 +38,21 @@ class StripPoolingModule(nn.Module):
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         b, c, h, w = x.shape
 
-        # Horizontal strip pooling: (B, C, H, 1) -> (B, C, H) -> Conv1d -> (B, C, H, W)
+        # Strip pooling horizontal: (B, C, H, 1) -> (B, C, H) -> Conv1d -> ekspansi ke (B, C, H, W)
         h_feat = self.h_pool(x).squeeze(-1)
         h_feat = self.h_conv(h_feat).unsqueeze(-1).expand(b, c, h, w)
 
-        # Vertical strip pooling: (B, C, 1, W) -> (B, C, W) -> Conv1d -> (B, C, H, W)
+        # Strip pooling vertikal: (B, C, 1, W) -> (B, C, W) -> Conv1d -> ekspansi ke (B, C, H, W)
         v_feat = self.v_pool(x).squeeze(-2)
         v_feat = self.v_conv(v_feat).unsqueeze(-2).expand(b, c, h, w)
 
+        # Residual attention gate
         attn = torch.sigmoid(self.gate_conv(h_feat + v_feat))
         return x + x * attn
 
 
 class AuxSpatialHead(nn.Module):
-    """Auxiliary spatial attention head: Conv2d(C, 128, 1) -> ReLU -> Conv2d(128, 1, 1)."""
+    """Head spasial bantu (Conv1x1: C -> 128 -> 1) untuk memprediksi peta perhatian 32x32."""
 
     def __init__(self, in_channels: int, hidden_channels: int = 128) -> None:
         super().__init__()
@@ -66,17 +67,13 @@ class AuxSpatialHead(nn.Module):
 
 
 class Eva02MangroveModel(nn.Module):
-    """Single-Task EVA02-Base-448 + SPM + Active BBox-Guided Spatial Gating model.
+    """Model Single-Task EVA02-Base-448 + SPM + Active BBox-Guided Spatial Gating.
 
-    - Backbone: `eva02_base_patch14_448.mim_in22k_ft_in22k_in1k` (`num_classes=0`)
-    - Extracts `cls_token` (if `num_prefix_tokens > 0`) and reshapes patch tokens
-      from `(B, 1024, C)` to `(B, C, 32, 32)` where `C = backbone.num_features = 768`.
-    - Passes `(B, C, 32, 32)` through `StripPoolingModule`.
-    - For `ripeness`: computes `spatial_logits (B, 1, 32, 32)` via `AuxSpatialHead`
-      and performs Active Attention-Weighted Global Pooling:
-          `pooled = (feat * attn).sum(dim=(2, 3)) / (attn.sum(dim=(2, 3)) + 1e-6)`
-      then concatenates `[cls_token, pooled]` into Classifier Head.
-    - For `fruit` and `leaf`: concatenates `[cls_token, GAP(feat)]` into Classifier Head.
+    - Memisahkan `cls_token` dan patch token `(B, 1024, 768)` -> grid 2D `(B, 768, 32, 32)`.
+    - Memperkaya konteks spasial melalui `StripPoolingModule`.
+    - Khusus `ripeness`: memakai Active Attention-Weighted Pooling dipandu `AuxSpatialHead`.
+    - Untuk `fruit` dan `leaf`: memakai Global Average Pooling (GAP).
+    - Menggabungkan `[cls_token, pooled]` (1536 dim) ke classifier head.
     """
 
     def __init__(
@@ -119,7 +116,7 @@ class Eva02MangroveModel(nn.Module):
             else None
         )
 
-        # Concatenating [cls_token, pooled] when prefix token exists -> 2 * C
+        # Gabungan [cls_token, pooled] menghasilkan dimensi 2 * C (1536)
         head_in_dim = self.embed_dim * 2 if self.num_prefix_tokens > 0 else self.embed_dim
         self.classifier = nn.Sequential(
             nn.LayerNorm(head_in_dim),
@@ -130,7 +127,7 @@ class Eva02MangroveModel(nn.Module):
     def _extract_tokens_and_spatial(
         self, x: torch.Tensor
     ) -> tuple[Optional[torch.Tensor], torch.Tensor]:
-        """Run EVA-02 backbone and separate prefix (CLS) token from 2D spatial patch map."""
+        """Menjalankan backbone EVA-02 lalu memisahkan token CLS dan feature map 2D."""
         tokens = self.backbone.forward_features(x)  # (B, num_prefix + H*W, C)
         if tokens.ndim != 3:
             raise RuntimeError(
@@ -168,7 +165,7 @@ class Eva02MangroveModel(nn.Module):
         head_lr: float,
         weight_decay: float,
     ) -> List[Dict[str, object]]:
-        """Return differential learning rate parameter groups (backbone vs SPM/heads)."""
+        """Memisahkan grup parameter untuk differential learning rate (backbone vs SPM/head)."""
         backbone_params = [p for p in self.backbone.parameters() if p.requires_grad]
         head_modules: List[nn.Module] = [self.spm, self.classifier]
         if self.aux_spatial_head is not None:
@@ -186,28 +183,28 @@ class Eva02MangroveModel(nn.Module):
         ]
 
     def forward(self, x: torch.Tensor) -> Dict[str, Optional[torch.Tensor]]:
-        # 1. Extract CLS token (B, 768) & 2D spatial patch map (B, 768, 32, 32)
+        # 1. Ekstrak token CLS (B, 768) dan peta patch spasial 2D (B, 768, 32, 32)
         cls_token, spatial_feat = self._extract_tokens_and_spatial(x)
 
-        # 2. Strip Pooling Module (SPM): (B, 768, 32, 32)
+        # 2. Penguatan konteks horizontal-vertikal lewat Strip Pooling Module (SPM)
         feat = self.spm(spatial_feat)
 
-        # 3. Task-specific spatial pooling
+        # 3. Pooling spasial sesuai task
         spatial_logits: Optional[torch.Tensor] = None
         if self.use_spatial_gating:
             assert self.aux_spatial_head is not None
             spatial_logits = self.aux_spatial_head(feat)  # (B, 1, 32, 32)
             attn = torch.sigmoid(spatial_logits)
-            # Active BBox-Guided Attention-Weighted Global Pooling (fp32 for AMP stability)
+            # Active Attention-Weighted Pooling (dihitung di FP32 agar stabil saat AMP)
             feat_f = feat.float()
             attn_f = attn.float()
             pooled = (feat_f * attn_f).sum(dim=(2, 3)) / (attn_f.sum(dim=(2, 3)) + 1e-6)
             pooled = pooled.to(feat.dtype)
         else:
-            # Global Average Pooling for fruit & leaf
+            # Global Average Pooling standar untuk task fruit dan leaf
             pooled = feat.mean(dim=(2, 3))
 
-        # 4. Fuse CLS token + pooled spatial representation -> Classifier Head
+        # 4. Gabungkan fitur global CLS + fitur spasial ter-pool -> classifier head
         fused = torch.cat([cls_token, pooled], dim=1) if cls_token is not None else pooled
         logits = self.classifier(fused)
 

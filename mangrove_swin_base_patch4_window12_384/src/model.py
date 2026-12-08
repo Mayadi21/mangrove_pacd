@@ -1,4 +1,4 @@
-"""Swin-Base (384, Window12) + Strip Pooling Module (SPM) + BBox-Guided Aux Spatial MTL Model."""
+"""Arsitektur Swin-Base 384 (Window12) + Strip Pooling Module (SPM) + Aux Spatial Head (MTL)."""
 
 from __future__ import annotations
 
@@ -11,11 +11,10 @@ import torch.nn as nn
 
 
 class StripPoolingModule(nn.Module):
-    """Strip Pooling Module (SPM) for elongated and irregular mangrove structures.
+    """Strip Pooling Module (SPM) untuk menangkap struktur memanjang buah & daun mangrove.
 
-    Applies horizontal and vertical strip pooling followed by 1D convolutions,
-    re-expands to (H, W), fuses via addition, and generates a sigmoid channel-spatial
-    attention gate applied residually to the input feature map.
+    Menggabungkan pooling jalur horizontal dan vertikal + Conv1d, lalu membentuk
+    gate atensi sigmoid residual terhadap peta fitur masukan.
     """
 
     def __init__(self, channels: int) -> None:
@@ -40,21 +39,21 @@ class StripPoolingModule(nn.Module):
         # x: (B, C, H, W)
         b, c, h, w = x.shape
 
-        # Horizontal strip pooling: (B, C, H, 1) -> (B, C, H) -> Conv1d -> (B, C, H, W)
+        # Strip pooling horizontal: (B, C, H, 1) -> Conv1d -> perluas ke (B, C, H, W)
         h_feat = self.h_pool(x).squeeze(-1)
         h_feat = self.h_conv(h_feat).unsqueeze(-1).expand(b, c, h, w)
 
-        # Vertical strip pooling: (B, C, 1, W) -> (B, C, W) -> Conv1d -> (B, C, H, W)
+        # Strip pooling vertikal: (B, C, 1, W) -> Conv1d -> perluas ke (B, C, H, W)
         v_feat = self.v_pool(x).squeeze(-2)
         v_feat = self.v_conv(v_feat).unsqueeze(-2).expand(b, c, h, w)
 
-        # Fusion + 1x1 Conv + Sigmoid attention gate (residual)
+        # Gabungkan kedua arah -> Conv 1x1 + Sigmoid -> atensi residual
         attn = torch.sigmoid(self.gate_conv(h_feat + v_feat))
         return x + x * attn
 
 
 class AuxiliarySpatialHead(nn.Module):
-    """Lightweight convolutional head producing (B, 1, H_feat, W_feat) spatial attention logits."""
+    """Head konvolusi ringan penghasil logit peta atensi spasial (B, 1, H_feat, W_feat)."""
 
     def __init__(self, in_channels: int, hidden_channels: int = 128) -> None:
         super().__init__()
@@ -69,16 +68,10 @@ class AuxiliarySpatialHead(nn.Module):
 
 
 class SwinMangroveMTL(nn.Module):
-    """Single Multi-Task Learning model for 3 Mangrove classification datasets.
+    """Model Multi-Task Learning tunggal berbasis Swin-Base 384 untuk 3 tugas mangrove.
 
-    Architecture (with Swin-Base 384x384, window12):
-        1. Shared Backbone: `swin_base_patch4_window12_384.ms_in22k_ft_in1k` -> (B, 1024, 12, 12)
-        2. Custom Neck: StripPoolingModule (SPM, dynamic `num_features`) -> (B, 1024, 12, 12)
-        3. Auxiliary Spatial Supervision Head -> (B, 1, 12, 12) logits
-        4. Global Average Pooling + 3 Task-Specific Classification Heads (dynamic `num_features`):
-           - head_fruit (2 classes)
-           - head_leaf (4 classes)
-           - head_ripeness (2 classes)
+    Alur: Swin-Base (B, 1024, 12, 12) -> SPM -> cabang Aux Spatial Head (12x12)
+    dan GAP + 3 Classification Head (fruit: 2, leaf: 4, ripeness: 2).
     """
 
     def __init__(
@@ -119,11 +112,11 @@ class SwinMangroveMTL(nn.Module):
         )
 
     def _extract_spatial_features(self, x: torch.Tensor) -> torch.Tensor:
-        """Run Swin backbone and ensure output tensor layout is strictly (B, C, H, W)."""
+        """Ekstrak fitur backbone Swin dan pastikan layout tensor berbentuk (B, C, H, W)."""
         feat = self.backbone.forward_features(x)
 
         if feat.ndim == 4:
-            # timm >= 0.9 Swin typically returns NHWC: (B, 12, 12, 1024) for 384x384
+            # Swin di timm >= 0.9 umumnya mengeluarkan format NHWC: (B, 12, 12, 1024)
             if feat.shape[-1] == self.embed_dim and feat.shape[1] != self.embed_dim:
                 feat = feat.permute(0, 3, 1, 2).contiguous()
             elif feat.shape[1] != self.embed_dim:
@@ -132,7 +125,7 @@ class SwinMangroveMTL(nn.Module):
                     f"for embed_dim={self.embed_dim}"
                 )
         elif feat.ndim == 3:
-            # Fallback for token sequence (B, H*W, C)
+            # Fallback jika backbone mengembalikan urutan token (B, H*W, C)
             b, n, c = feat.shape
             side = int(math.isqrt(n))
             if side * side != n or c != self.embed_dim:
@@ -147,16 +140,16 @@ class SwinMangroveMTL(nn.Module):
         return feat
 
     def forward(self, x: torch.Tensor) -> Dict[str, torch.Tensor]:
-        # 1. Shared Swin-Base spatial features: (B, 1024, 12, 12)
+        # 1. Ekstraksi fitur spasial bersama Swin-Base: (B, 1024, 12, 12)
         spatial_feat = self._extract_spatial_features(x)
 
-        # 2. Strip Pooling Module (SPM): (B, 1024, 12, 12)
+        # 2. Penguatan fitur memanjang lewat Strip Pooling Module: (B, 1024, 12, 12)
         spm_feat = self.spm(spatial_feat)
 
-        # 3. Auxiliary Spatial Supervision logits: (B, 1, 12, 12)
+        # 3. Prediksi logit peta spasial (supervisi pasif Task 2): (B, 1, 12, 12)
         spatial_mask = self.aux_spatial_head(spm_feat)
 
-        # 4. Global Average Pooling + 3 Task Heads
+        # 4. Global Average Pooling -> 3 head klasifikasi terpisah
         pooled = self.gap(spm_feat).flatten(1)  # (B, 1024)
 
         return {
