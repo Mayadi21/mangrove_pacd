@@ -16,7 +16,7 @@ import torch
 
 @dataclass
 class Config:
-    # Lokasi direktori utama
+    # dir utama
     project_root: Path = Path(__file__).resolve().parent
     data_root: Path = Path(r"C:\231402046\tubes_pacd\data_tubes")
     output_dir: Path = field(init=False)
@@ -28,7 +28,7 @@ class Config:
     leaf_dir_name: str = "data_daun_mangrove"
     ripeness_dir_name: str = "dataset_kematangan_mangrove"
 
-    # Metadata task dan daftar kelas (urutan = indeks label)
+    # Metadata task dan daftar kelas
     task_names: Tuple[str, str, str] = ("fruit", "leaf", "ripeness")
     task_classes: Dict[int, Tuple[str, ...]] = field(
         default_factory=lambda: {
