@@ -1,0 +1,4 @@
+Eksperimen,Best Epoch,Fruit Acc (%),Fruit F1,Leaf Acc (%),Leaf F1,Ripeness Acc (%),Ripeness F1,Mean Acc (%),Mean Macro-F1
+Exp 1: Base Swin-Tiny (Polos),11,98.8,0.9824,100.0,1.0,96.74,0.9668,98.51,0.9831
+Exp 2: Swin-Tiny + SPM (Tanpa Cosine),6,98.4,0.9767,98.39,0.9839,96.74,0.9666,97.84,0.9757
+Exp 3: Swin-Tiny + SPM (Dengan Cosine),10,99.2,0.988,98.39,0.9839,97.28,0.9722,98.29,0.9814

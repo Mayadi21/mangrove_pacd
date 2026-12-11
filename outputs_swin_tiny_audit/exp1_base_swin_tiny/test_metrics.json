@@ -1,0 +1,18 @@
+{
+  "best_epoch": 11,
+  "best_val_f1": 0.9895646420813377,
+  "fruit": {
+    "accuracy": 0.988,
+    "macro_f1": 0.9824022149745419
+  },
+  "leaf": {
+    "accuracy": 1.0,
+    "macro_f1": 1.0
+  },
+  "ripeness": {
+    "accuracy": 0.967391304347826,
+    "macro_f1": 0.9668269230769231
+  },
+  "mean_accuracy": 0.9851304347826088,
+  "mean_macro_f1": 0.9830763793504884
+}
